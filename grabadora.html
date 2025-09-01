@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Herramienta de Transcripción de Audio</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { 
+            font-family: 'Inter', sans-serif; 
+            touch-action: manipulation; 
+            -webkit-text-size-adjust: 100%;
+            text-size-adjust: 100%;
+        }
+        .pulse { animation: pulse-animation 1.5s infinite; }
+        @keyframes pulse-animation {
+            0% { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.7); }
+            70% { box-shadow: 0 0 0 15px rgba(59, 130, 246, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0); }
+        }
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #f1f1f1; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb { background: #888; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: #555; }
+        .custom-file-input::-webkit-file-upload-button { visibility: hidden; }
+        .custom-file-input::before {
+            content: 'Seleccionar archivo';
+            display: inline-block;
+            background: #f3f4f6;
+            border: 1px solid #d1d5db;
+            border-radius: 0.375rem;
+            padding: 0.5rem 1rem;
+            outline: none;
+            white-space: nowrap;
+            -webkit-user-select: none;
+            cursor: pointer;
+            font-weight: 500;
+            color: #374151;
+        }
+        .custom-file-input:hover::before { border-color: #9ca3af; }
+    </style>
+</head>
+<body class="bg-gray-100 flex items-center justify-center min-h-screen">
+    <div class="w-full max-w-2xl mx-auto bg-white rounded-2xl shadow-lg p-6 md:p-8 space-y-6 m-4">
+        
+        <header class="text-center">
+            <h1 class="text-3xl font-bold text-gray-800">Grabadora y Transcriptor de Audio</h1>
+            <p class="text-gray-500 mt-1">Graba tu voz en vivo o sube un archivo para transcribirlo.</p>
+        </header>
+
+        <div id="error-message" class="hidden bg-red-100 border-l-4 border-red-500 text-red-700 p-4" role="alert">
+            <p class="font-bold">¡Atención!</p>
+            <p id="error-text">Ocurrió un error inesperado.</p>
+        </div>
+        
+        <div class="flex justify-center">
+            <div class="flex items-center space-x-2">
+                <label for="language" class="font-medium text-gray-700">Idioma:</label>
+                <select id="language" class="rounded-md border-gray-300 shadow-sm focus:border-indigo-300 focus:ring focus:ring-indigo-200 focus:ring-opacity-50">
+                    <option value="es-CL" selected>Español (Chile)</option>
+                    <option value="es-ES">Español (España)</option>
+                    <option value="es-MX">Español (México)</option>
+                    <option value="en-US">Inglés (EE.UU.)</option>
+                </select>
+            </div>
+        </div>
+
+        <!-- Sección de Grabación en Vivo -->
+        <div class="border rounded-lg p-4 space-y-4">
+            <h2 class="text-xl font-semibold text-center text-gray-700">Grabación en Vivo</h2>
+            <div class="flex flex-col items-center justify-center space-y-4">
+                <button id="recordButton" aria-label="Iniciar o detener grabación" class="w-24 h-24 bg-red-500 text-white rounded-full flex items-center justify-center shadow-lg transition-transform transform hover:scale-105 focus:outline-none disabled:bg-gray-400 disabled:cursor-not-allowed">
+                    <svg id="micIcon" xmlns="http://www.w3.org/2000/svg" class="h-10 w-10" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M7 4a3 3 0 016 0v4a3 3 0 11-6 0V4zm5 10.5a.5.5 0 01.5.5v.5a.5.5 0 01-1 0v-.5a.5.5 0 01.5-.5zM5 10a.5.5 0 00-1 0v1a4 4 0 004 4h1a4 4 0 004-4v-1a.5.5 0 00-1 0v1a3 3 0 01-3 3h-1a3 3 0 01-3-3v-1z" clip-rule="evenodd" /></svg>
+                </button>
+                <p id="status" class="text-gray-600 font-medium h-6">Presiona para grabar</p>
+            </div>
+        </div>
+
+        <!-- Sección para subir y transcribir archivo -->
+        <div class="border rounded-lg p-4 space-y-4">
+            <h2 class="text-xl font-semibold text-center text-gray-700">Transcribir Archivo de Audio</h2>
+            <div class="flex flex-col items-center space-y-3">
+                <p class="text-sm text-center text-gray-500">Sube un archivo. La app lo reproducirá para que el micrófono lo escuche. Para una mejor transcripción, asegúrate de que el volumen sea adecuado y haya poco ruido de fondo.</p>
+                <input type="file" id="audioFileInput" accept="audio/*" class="custom-file-input text-gray-700">
+                <p id="fileName" class="text-sm text-gray-600"></p>
+                <button id="transcribeFileButton" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-4 rounded-lg transition-colors disabled:bg-gray-300 disabled:cursor-not-allowed" disabled>
+                    Iniciar Transcripción de Archivo
+                </button>
+            </div>
+        </div>
+
+        <div class="bg-gray-50 p-4 rounded-lg border border-gray-200 min-h-[150px] max-h-60 overflow-y-auto">
+            <h2 class="text-lg font-semibold text-gray-700 mb-2">Transcripción:</h2>
+            <p id="transcription" class="text-gray-800 whitespace-pre-wrap">El texto aparecerá aquí...</p>
+        </div>
+        
+        <div class="flex justify-end space-x-2">
+             <button id="copyButton" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-4 rounded-lg transition-colors disabled:bg-gray-300 disabled:cursor-not-allowed" disabled>Copiar</button>
+            <button id="exportButton" class="bg-green-500 hover:bg-green-600 text-white font-bold py-2 px-4 rounded-lg transition-colors disabled:bg-gray-300 disabled:cursor-not-allowed" disabled>Exportar .txt</button>
+        </div>
+
+        <div class="space-y-3">
+            <h2 class="text-lg font-semibold text-gray-700 border-b pb-2">Grabaciones de Audio (En Vivo):</h2>
+            <div id="recordingsList" class="space-y-3">
+                <p class="text-gray-500">Aún no hay grabaciones.</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        (function() {
+            document.addEventListener('DOMContentLoaded', () => {
+                // --- DOM Elements ---
+                const recordButton = document.getElementById('recordButton');
+                const statusElement = document.getElementById('status');
+                const transcriptionElement = document.getElementById('transcription');
+                const recordingsList = document.getElementById('recordingsList');
+                const copyButton = document.getElementById('copyButton');
+                const exportButton = document.getElementById('exportButton');
+                const errorMessage = document.getElementById('error-message');
+                const errorText = document.getElementById('error-text');
+                const micIcon = document.getElementById('micIcon');
+                const languageSelect = document.getElementById('language');
+                const audioFileInput = document.getElementById('audioFileInput');
+                const transcribeFileButton = document.getElementById('transcribeFileButton');
+                const fileNameDisplay = document.getElementById('fileName');
+
+                // --- State Variables ---
+                let isRecording = false;
+                let isTranscribingFile = false;
+                let recognitionIsActive = false;
+                let mediaRecorder;
+                let audioChunks = [];
+                let recognition;
+                let finalTranscript = '';
+                let uploadedAudioURL = null;
+                let audioPlayer = null;
+
+                // --- SVG Icons ---
+                const micSVG = `<svg id="micIcon" xmlns="http://www.w3.org/2000/svg" class="h-10 w-10" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M7 4a3 3 0 016 0v4a3 3 0 11-6 0V4zm5 10.5a.5.5 0 01.5.5v.5a.5.5 0 01-1 0v-.5a.5.5 0 01.5-.5zM5 10a.5.5 0 00-1 0v1a4 4 0 004 4h1a4 4 0 004-4v-1a.5.5 0 00-1 0v1a3 3 0 01-3 3h-1a3 3 0 01-3-3v-1z" clip-rule="evenodd" /></svg>`;
+                const stopSVG = `<svg xmlns="http://www.w3.org/2000/svg" class="h-10 w-10" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8 7a1 1 0 00-1 1v4a1 1 0 102 0V8a1 1 0 00-1-1zm4 0a1 1 0 00-1 1v4a1 1 0 102 0V8a1 1 0 00-1-1z" clip-rule="evenodd" /></svg>`;
+
+                // --- Compatibility Check ---
+                const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+                if (!SpeechRecognition) {
+                    errorText.textContent = 'Tu navegador no es compatible. Por favor, usa Google Chrome.';
+                    errorMessage.classList.remove('hidden');
+                    [recordButton, languageSelect, transcribeFileButton, audioFileInput].forEach(el => el.disabled = true);
+                    return;
+                }
+
+                // --- Core Functions ---
+                const initializeRecognition = () => {
+                    recognition = new SpeechRecognition();
+                    recognition.continuous = true;
+                    recognition.interimResults = true;
+                    recognition.lang = languageSelect.value;
+                    recognition.onstart = () => recognitionIsActive = true;
+                    recognition.onend = () => {
+                        recognitionIsActive = false;
+                        if (isRecording || isTranscribingFile) {
+                            try { recognition.start(); } catch (e) { console.error("Error restarting recognition:", e); }
+                        }
+                    };
+                    recognition.onerror = (event) => console.error("SpeechRecognition error:", event.error);
+                    recognition.onresult = (event) => {
+                        let interimTranscript = '';
+                        finalTranscript = ''; // Reset to rebuild the whole text
+                        for (let i = 0; i < event.results.length; ++i) {
+                            if (event.results[i].isFinal) {
+                                finalTranscript += event.results[i][0].transcript;
+                            } else {
+                                interimTranscript += event.results[i][0].transcript;
+                            }
+                        }
+                        transcriptionElement.innerHTML = finalTranscript.trim() + ' <i class="text-gray-400">' + interimTranscript + '</i>';
+                        const hasText = finalTranscript.trim().length > 0;
+                        copyButton.disabled = !hasText;
+                        exportButton.disabled = !hasText;
+                    };
+                };
+
+                // --- Live Recording ---
+                const startLiveRecording = async () => {
+                    if (isRecording || isTranscribingFile) return;
+                    errorMessage.classList.add('hidden');
+                    try {
+                        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                        isRecording = true;
+                        audioChunks = [];
+                        finalTranscript = '';
+                        transcriptionElement.innerHTML = 'Escuchando...';
+                        mediaRecorder = new MediaRecorder(stream);
+                        mediaRecorder.ondataavailable = (event) => audioChunks.push(event.data);
+                        mediaRecorder.onstop = () => {
+                            const audioBlob = new Blob(audioChunks, { type: 'audio/webm' });
+                            const audioUrl = URL.createObjectURL(audioBlob);
+                            addRecordingToList(audioUrl);
+                            stream.getTracks().forEach(track => track.stop());
+                        };
+                        if (!recognitionIsActive) recognition.start();
+                        mediaRecorder.start();
+                        statusElement.textContent = 'Grabando...';
+                        recordButton.classList.add('bg-blue-500', 'pulse');
+                        recordButton.classList.remove('bg-red-500');
+                        micIcon.innerHTML = stopSVG;
+                        [languageSelect, transcribeFileButton, audioFileInput].forEach(el => el.disabled = true);
+                    } catch (err) {
+                        isRecording = false;
+                        let userMessage = '';
+                        switch (err.name) {
+                            case 'NotAllowedError': case 'PermissionDeniedError': userMessage = 'Permiso para el micrófono denegado.'; break;
+                            case 'NotFoundError': userMessage = 'No se encontró un micrófono conectado.'; break;
+                            default: userMessage = `Ocurrió un error al acceder al micrófono: ${err.name}.`;
+                        }
+                        errorText.textContent = userMessage;
+                        errorMessage.classList.remove('hidden');
+                    }
+                };
+
+                const stopLiveRecording = () => {
+                    if (!isRecording) return;
+                    isRecording = false;
+                    if (mediaRecorder && mediaRecorder.state === "recording") mediaRecorder.stop();
+                    if (recognitionIsActive) recognition.stop();
+                    statusElement.textContent = 'Grabación finalizada.';
+                    recordButton.classList.remove('bg-blue-500', 'pulse');
+                    recordButton.classList.add('bg-red-500');
+                    micIcon.innerHTML = micSVG;
+                    [languageSelect, transcribeFileButton, audioFileInput].forEach(el => el.disabled = false);
+                };
+
+                const toggleLiveRecording = () => {
+                    if (!isRecording) startLiveRecording();
+                    else stopLiveRecording();
+                };
+
+                // --- File Transcription ---
+                const startRecognitionForFile = async () => {
+                    errorMessage.classList.add('hidden');
+                    try {
+                        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                        stream.getTracks().forEach(track => track.stop());
+                        finalTranscript = '';
+                        transcriptionElement.innerHTML = 'Iniciando transcripción de archivo...';
+                        if (!recognitionIsActive) recognition.start();
+                    } catch (err) {
+                        let userMessage = '';
+                        switch (err.name) {
+                            case 'NotAllowedError': case 'PermissionDeniedError': userMessage = 'Permiso de micrófono denegado. Se necesita para escuchar el audio.'; break;
+                            default: userMessage = `Ocurrió un error al acceder al micrófono: ${err.name}.`;
+                        }
+                        errorText.textContent = userMessage;
+                        errorMessage.classList.remove('hidden');
+                        throw new Error(userMessage);
+                    }
+                };
+
+                const stopFileTranscription = () => {
+                    if (!isTranscribingFile) return;
+                    if(audioPlayer && !audioPlayer.paused) {
+                        audioPlayer.pause();
+                        audioPlayer.currentTime = 0;
+                    }
+                    isTranscribingFile = false;
+                    if (recognitionIsActive) recognition.stop();
+                    statusElement.textContent = 'Transcripción de archivo finalizada.';
+                    [recordButton, languageSelect, transcribeFileButton, audioFileInput].forEach(el => el.disabled = false);
+                    if (uploadedAudioURL) URL.revokeObjectURL(uploadedAudioURL);
+                    uploadedAudioURL = null;
+                    fileNameDisplay.textContent = '';
+                    audioFileInput.value = '';
+                };
+
+                audioFileInput.addEventListener('change', (event) => {
+                    const file = event.target.files[0];
+                    if (file) {
+                        if (uploadedAudioURL) URL.revokeObjectURL(uploadedAudioURL);
+                        uploadedAudioURL = URL.createObjectURL(file);
+                        fileNameDisplay.textContent = `Archivo: ${file.name}`;
+                        transcribeFileButton.disabled = false;
+                    }
+                });
+
+                transcribeFileButton.addEventListener('click', async () => {
+                    if (!uploadedAudioURL || isRecording || isTranscribingFile) return;
+                    isTranscribingFile = true;
+                    [recordButton, languageSelect, transcribeFileButton, audioFileInput].forEach(el => el.disabled = true);
+                    statusElement.textContent = 'Transcribiendo archivo...';
+                    try {
+                        await startRecognitionForFile();
+                        audioPlayer = new Audio(uploadedAudioURL);
+                        audioPlayer.onended = stopFileTranscription;
+                        audioPlayer.onerror = () => {
+                            errorText.textContent = "No se pudo reproducir el archivo de audio seleccionado.";
+                            errorMessage.classList.remove('hidden');
+                            stopFileTranscription();
+                        };
+                        audioPlayer.play();
+                    } catch (err) {
+                        stopFileTranscription();
+                    }
+                });
+                
+                // --- Utility Functions ---
+                const addRecordingToList = (audioUrl) => {
+                    if (recordingsList.querySelector('p')) recordingsList.innerHTML = '';
+                    const date = new Date();
+                    const formattedDate = `${date.toLocaleDateString()} ${date.toLocaleTimeString()}`;
+                    const recordingElement = document.createElement('div');
+                    recordingElement.className = 'flex items-center justify-between bg-gray-100 p-3 rounded-lg';
+                    recordingElement.innerHTML = `<div class="flex-grow"><p class="font-medium text-gray-800">Grabación - ${formattedDate}</p><audio src="${audioUrl}" controls class="mt-2 w-full"></audio></div><button aria-label="Eliminar grabación del ${formattedDate}" onclick="window.grabadoraNamespace.deleteRecording(this)" class="text-red-500 hover:text-red-700 p-2 rounded-full flex-shrink-0 ml-2"><svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg></button>`;
+                    recordingsList.prepend(recordingElement);
+                };
+                
+                window.grabadoraNamespace = {
+                    deleteRecording: (button) => {
+                        const recordingElement = button.closest('.flex');
+                        const audioUrl = recordingElement.querySelector('audio').src;
+                        URL.revokeObjectURL(audioUrl);
+                        recordingElement.remove();
+                        if (recordingsList.children.length === 0) recordingsList.innerHTML = '<p class="text-gray-500">Aún no hay grabaciones.</p>';
+                    }
+                };
+
+                const copyTranscription = () => {
+                    navigator.clipboard.writeText(finalTranscript.trim()).then(() => {
+                        const originalText = copyButton.textContent;
+                        copyButton.textContent = '¡Copiado!';
+                        copyButton.classList.add('bg-green-500', 'hover:bg-green-600');
+                        copyButton.classList.remove('bg-blue-500');
+                        setTimeout(() => { 
+                            copyButton.textContent = originalText; 
+                            copyButton.classList.remove('bg-green-500', 'hover:bg-green-600');
+                            copyButton.classList.add('bg-blue-500');
+                        }, 2000);
+                    }).catch(err => console.error('Error al copiar', err));
+                };
+
+                const exportToTxt = () => {
+                    const blob = new Blob([finalTranscript.trim()], { type: 'text/plain;charset=utf-8' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `transcripcion-${new Date().toISOString().slice(0,10)}.txt`;
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                    URL.revokeObjectURL(url);
+                };
+
+                // --- Initialization ---
+                initializeRecognition();
+                languageSelect.addEventListener('change', () => {
+                    if (isRecording) stopLiveRecording();
+                    if (isTranscribingFile) stopFileTranscription();
+                    initializeRecognition();
+                });
+                recordButton.addEventListener('click', toggleLiveRecording);
+                copyButton.addEventListener('click', copyTranscription);
+                exportButton.addEventListener('click', exportToTxt);
+            });
+        })();
+    </script>
+</body>
+</html>
